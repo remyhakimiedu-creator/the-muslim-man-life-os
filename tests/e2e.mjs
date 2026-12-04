@@ -559,6 +559,108 @@ async function settingsAndBackup() {
   await context.close();
 }
 
+// Shape-only Quran API stand-ins: placeholder strings, never real Quran text.
+const qBlock = (identifier, surah, count, audio = false) => ({
+  number: surah,
+  name: 'NAME',
+  englishName: `Surah ${surah} name`,
+  englishNameTranslation: 'Meaning',
+  revelationType: 'Meccan',
+  numberOfAyahs: count,
+  ayahs: Array.from({ length: count }, (_, i) => ({
+    number: 1000 * surah + i,
+    numberInSurah: i + 1,
+    text: `${identifier} line ${i + 1}`,
+    sajda: false,
+    ...(audio ? { audio: `https://cdn.islamic.network/quran/audio/128/${identifier}/${1000 * surah + i}.mp3` } : {}),
+  })),
+  edition: { identifier, englishName: `${identifier} credit`, format: audio ? 'audio' : 'text' },
+});
+// 0.15 s of silent 8 kHz mono WAV, served for every recitation file.
+function silentWav() {
+  const n = 1200;
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVE', 8); buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(8000, 24);
+  buf.writeUInt32LE(16000, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+  return buf;
+}
+async function routeQuran(context) {
+  const fetched = [];
+  await context.route('https://api.alquran.cloud/**', (r) => {
+    const url = new URL(r.request().url());
+    fetched.push(url.pathname);
+    if (url.pathname === '/v1/surah') {
+      const data = Array.from({ length: 114 }, (_, i) => ({ number: i + 1, name: 'N', englishName: `Surah ${i + 1} name`, englishNameTranslation: 'M', numberOfAyahs: 4, revelationType: 'Meccan' }));
+      return r.fulfill({ json: { code: 200, status: 'OK', data } });
+    }
+    const m = url.pathname.match(/^\/v1\/surah\/(\d+)\/editions\/(.+)$/);
+    if (!m) return r.fulfill({ status: 404, json: { code: 404 } });
+    const surah = Number(m[1]);
+    const data = m[2].split(',').map((id) => qBlock(id, surah, 4, !['quran-uthmani', 'en.sahih', 'ms.basmeih'].includes(id)));
+    return r.fulfill({ json: { code: 200, status: 'OK', data } });
+  });
+  const wav = silentWav();
+  await context.route('https://cdn.islamic.network/**', (r) => r.fulfill({ body: wav, contentType: 'audio/wav' }));
+  return fetched;
+}
+
+async function quranReader() {
+  current = 'Quran reader';
+  const { context, page, errors, state, tab } = await open({ fixedTime: FIXED_NOW });
+  const fetched = await routeQuran(context);
+  await dismissTour(page);
+  await tab('deen');
+  await page.click('[data-testid="open-quran"]');
+  await page.waitForSelector('[data-testid="quran-sheet"]');
+  await until(async () => (await page.locator('[data-testid="ayah"]').count()) === 4, 'surah opens with every ayah');
+  const first = page.locator('[data-testid="ayah"]').first();
+  check((await first.textContent()).includes('quran-uthmani line 1'), 'Arabic line shown');
+  check((await first.locator('[data-testid="ayah-ms"]').textContent()) === 'ms.basmeih line 1', 'Malay sits under its own ayah');
+  check((await first.locator('[data-testid="ayah-en"]').textContent()) === 'en.sahih line 1', 'English sits under its own ayah');
+  check((await page.locator('[data-testid="quran-credits"]').textContent()).includes('ms.basmeih credit'), 'translators credited by the names the API gives');
+
+  await page.click('[data-testid="quran-mode-en"]');
+  eq(await page.locator('[data-testid="ayah-ms"]').count(), 0, 'English-only hides Malay');
+  eq((await state()).settings.quranMode, 'en', 'translation choice is remembered');
+
+  const small = await page.evaluate(() => [...document.querySelectorAll('[data-testid="quran-sheet"] select')].filter((el) => Number.parseFloat(getComputedStyle(el).fontSize) < 16).length);
+  eq(small, 0, 'reader pickers are ≥16px');
+  const sideways = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="quran-sheet"] [role="dialog"]');
+    return el.scrollWidth - el.clientWidth;
+  });
+  eq(sideways, 0, 'reader: no horizontal scroll at 390px');
+
+  // Recitation plays ayah by ayah and stops at the end of the surah.
+  await page.clock.resume?.();
+  await until(async () => !(await page.locator('[data-testid="quran-play"]').isDisabled()), 'recitation becomes ready');
+  await page.click('[data-testid="quran-play"]');
+  await until(async () => (await page.locator('[data-testid="quran-now"]').textContent()) === 'Ayah 1 of 4', 'play starts at ayah 1');
+  await until(async () => /Ayah [234] of 4/.test(await page.locator('[data-testid="quran-now"]').textContent()), 'moves on to the next ayah by itself', 6000);
+  await until(async () => (await page.locator('[data-testid="quran-now"]').textContent()) === 'Recite from the start', 'stops after the last ayah', 8000);
+
+  await page.selectOption('[data-testid="quran-qari"]', 'ar.husary');
+  await until(() => fetched.some((p) => p.endsWith('/editions/ar.husary')), 'reciter can be changed');
+  eq((await state()).settings.quranQari, 'ar.husary', 'reciter choice is remembered');
+
+  await page.click('[aria-label="Next surah"]');
+  await until(async () => (await page.locator('[data-testid="quran-sheet"]').textContent()).includes('Surah 2 name'), 'next surah opens');
+  eq((await state()).settings.quranSurah, 2, 'last surah is remembered');
+
+  // Offline: surahs opened before still read; others say so honestly.
+  await context.unrouteAll();
+  await context.route(/api\.alquran\.cloud|cdn\.islamic\.network/, (r) => r.abort());
+  await page.click('[aria-label="Previous surah"]');
+  await until(async () => (await page.locator('[data-testid="quran-status"]').textContent()).includes('Saved on this phone'), 'an opened surah reads offline, labelled as saved');
+  eq(await page.locator('[data-testid="ayah"]').count(), 4, 'with all its ayahs');
+  await page.selectOption('[data-testid="quran-surah"]', '50');
+  await until(async () => (await page.locator('[data-testid="quran-status"]').textContent()).includes('isn’t saved'), 'an unopened surah says it needs a connection');
+  eq(await page.locator('[data-testid="ayah"]').count(), 0, 'and shows no text');
+  eq(errors.length, 0, `no runtime errors ${errors.join(' | ')}`);
+  await context.close();
+}
+
 async function liveDataFailures() {
   current = 'Live data failures';
   {
@@ -639,7 +741,7 @@ let failed = false;
 try {
   await waitForServer();
   browser = await chromium.launch();
-  for (const scenario of [layoutAndPwa, dailyLogsPersist, workoutFlow, timerAccuracy, progressAndMeasurements, settingsAndBackup, liveDataFailures, offline]) {
+  for (const scenario of [layoutAndPwa, dailyLogsPersist, workoutFlow, timerAccuracy, progressAndMeasurements, settingsAndBackup, quranReader, liveDataFailures, offline]) {
     const start = results.length;
     try {
       await scenario();

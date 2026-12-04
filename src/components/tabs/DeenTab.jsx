@@ -1,9 +1,10 @@
-import { BookOpen, ChevronDown, CircleCheck, Circle, Shield } from 'lucide-react';
+import { BookOpen, BookOpenText, ChevronDown, ChevronRight, CircleCheck, Circle, Shield } from 'lucide-react';
 import { useState } from 'react';
 import { AL_MURU_AH_PILLARS, CORE_HADITHS } from '../../data/lifeOsData';
 import { addDays } from '../../lib/dates';
 import { useStore } from '../../store/context';
 import { sound } from '../../utils/sound';
+import { QuranReader } from '../QuranReader';
 import { Card, CardHeader } from '../ui';
 
 function PillarsCard({ today }) {
@@ -151,9 +152,45 @@ function HadithItem({ hadith }) {
   );
 }
 
+function QuranCard() {
+  const { state } = useStore();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          sound.playTap();
+          setOpen(true);
+        }}
+        data-testid="open-quran"
+        className="ios-card ios-press flex w-full items-center gap-3 p-4 text-left"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gold/15">
+          <BookOpenText className="h-5 w-5 text-gold" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-bold text-white">
+            Al-Quran{' '}
+            <span className="font-arabic text-[16px] font-normal text-gold" lang="ar">
+              القرآن
+            </span>
+          </span>
+          <span className="block truncate text-[13px] text-mute">
+            Surah {state.settings.quranSurah} · Malay &amp; English · recitation
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
+      </button>
+      <QuranReader open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
 export function DeenTab({ today }) {
   return (
     <>
+      <QuranCard />
       <PillarsCard today={today} />
       <Card className="space-y-3">
         <CardHeader icon={BookOpen} iconClass="text-accent" title="Core Hadith & Leadership Principles" />

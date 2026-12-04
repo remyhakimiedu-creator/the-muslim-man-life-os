@@ -21,7 +21,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k))))
+      // Only old app-shell caches. Others (the Quran reader's saved surahs) belong to the page.
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('life-os-shell-') && k !== SHELL_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -30,9 +31,9 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
-  // Only the app's own files are served from here. Prayer times and weather go
-  // straight to the network on purpose: the app keeps its own dated copy of
-  // them, so anything shown offline is honestly labelled as a saved copy.
+  // Only the app's own files are served from here. Prayer times, weather and the
+  // Quran reader go straight to the network on purpose: the app keeps its own
+  // copy of them, so anything shown offline is honestly labelled as saved.
   if (new URL(request.url).origin !== self.location.origin) return;
 
   // App shell: answer from the cache first so launch is instant and offline-proof.
