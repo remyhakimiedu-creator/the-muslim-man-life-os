@@ -59,6 +59,9 @@ export const DEFAULT_SETTINGS = {
   vTaperGoal: 1.6, // shoulders ÷ waist
   weeklyTarget: 4, // sessions per 7 days
   tourDone: false,
+  quranSurah: 1, // last surah opened in the reader
+  quranQari: 'ar.alafasy',
+  quranMode: 'both', // translations shown: both | ms | en | none
   lastBackupAt: null,
 };
 

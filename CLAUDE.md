@@ -57,19 +57,20 @@ URL relative (`base: './'`, `./manifest.json`, `./sw.js`) — an absolute `/path
 - **Daily logs** (prayers, pillars, protein) are keyed by the Malaysian calendar day and reset by themselves.
 - **PR** = estimated 1RM beats every earlier set of that lift (reps for bodyweight work). Equalling is not a PR.
 - **Sample data** must stay clearly labelled and removable in one tap ("Clear sample data").
-- **External services:** `api.waktusolat.app` (JAKIM e-Solat data) and `api.open-meteo.com` (weather).
-  Both are optional at runtime; the app must work with neither.
+- **External services:** `api.waktusolat.app` (JAKIM e-Solat data), `api.open-meteo.com` (weather),
+  `api.alquran.cloud` + `cdn.islamic.network` (Quran text and recitation). All are optional at runtime; the app
+  must work with none of them. The service worker deletes only old `life-os-shell-*` caches.
 
 ## Done
 - Stage 1 — shell, prayer times, Qibla, workout logging, PWA install + offline.
 - Stage 2 — charts: recomp rings, progressive-overload line chart, muscle-balance radar.
+- Stage 3 — Quran reader (`src/components/QuranReader.jsx`, opened from the Al-Muru'ah tab): AlQuran Cloud
+  `quran-uthmani` + `ms.basmeih` + `en.sahih`, verse-by-verse recitation from six Qaris, opened surahs saved in
+  the `life-os-quran-v1` Cache Storage bucket so they read offline. Parsers in `src/lib/quran.js` reject any
+  response where the editions do not line up ayah for ayah. Audio streams only (needs a connection).
 - Stage 5 — JSON export/import, reset with iOS confirmation modal, routine editor.
 
 ## Remaining stages
-1. **Stage 3 — Quran & audio:** `src/components/QuranReader.jsx` using a legitimate, documented API
-   (Quran Foundation or AlQuran Cloud) with Malay + English translations, a Qari selector and graceful
-   offline handling. Confirm the exact endpoints, edition identifiers and licence terms from the provider's
-   current documentation first — do not guess URLs.
-2. **Stage 4 — Islamic philosophy of science & scholars:** `src/data/scholarsData.js` covering
+1. **Stage 4 — Islamic philosophy of science & scholars:** `src/data/scholarsData.js` covering
    Ibn al-Haytham, Ibn Sina, Al-Biruni, Al-Khwarizmi, Al-Ghazali and Ibn Rushd, plus the *Zahir & Batin*
    safeguards. Every date, title and attribution needs a citable source.
